@@ -1,18 +1,18 @@
 /*******************************************************************************
-*   (c) 2018, 2019 ZondaX GmbH
-*
-*  Licensed under the Apache License, Version 2.0 (the "License");
-*  you may not use this file except in compliance with the License.
-*  You may obtain a copy of the License at
-*
-*      http://www.apache.org/licenses/LICENSE-2.0
-*
-*  Unless required by applicable law or agreed to in writing, software
-*  distributed under the License is distributed on an "AS IS" BASIS,
-*  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-*  See the License for the specific language governing permissions and
-*  limitations under the License.
-********************************************************************************/
+ *   (c) 2018, 2019 ZondaX GmbH
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ ********************************************************************************/
 //! Integration tests for the ledger-filecoin crate
 
 #![deny(warnings, trivial_casts, trivial_numeric_casts)]
@@ -24,8 +24,8 @@ extern crate ledger_filecoin;
 use blake2::{digest::typenum, Blake2b, Digest};
 use ecdsa::VerifyingKey;
 use k256::{
-    ecdsa::{signature::DigestVerifier, Signature},
-    elliptic_curve::sec1::ToEncodedPoint,
+    ecdsa::{signature::hazmat::PrehashVerifier, Signature},
+    elliptic_curve::sec1::ToSec1Point,
 };
 
 use ledger_filecoin::{BIP44Path, FilError, FilecoinApp, LedgerAppError};
@@ -92,7 +92,7 @@ async fn address() {
 
     let addr = app.address(&path, false).await.unwrap();
 
-    let public_key_bytes = addr.public_key.to_encoded_point(true);
+    let public_key_bytes = addr.public_key.to_sec1_point(true);
 
     assert_eq!(
         hex::encode(&public_key_bytes),
@@ -126,7 +126,7 @@ async fn address_testnet() {
 
     let addr = app.address(&path, false).await.unwrap();
 
-    let public_key_bytes = addr.public_key.to_encoded_point(true);
+    let public_key_bytes = addr.public_key.to_sec1_point(true);
 
     assert_eq!(
         hex::encode(&public_key_bytes),
@@ -207,10 +207,11 @@ async fn sign_verify() {
     blake2b_for_verify.update(&cid);
 
     let verifying_key =
-        VerifyingKey::from_encoded_point(&addr.public_key.to_encoded_point(true)).unwrap();
+        VerifyingKey::from_sec1_point(&addr.public_key.to_sec1_point(true)).unwrap();
 
     // Test that we can perform signature verification (result may vary based on hardware setup)
-    let verification_result = verifying_key.verify_digest(blake2b_for_verify, &signature.sig);
+    let verification_result =
+        verifying_key.verify_prehash(&blake2b_for_verify.finalize(), &signature.sig);
     println!("Signature verification result: {:?}", verification_result);
     assert!(verification_result.is_ok(), "Signature verification failed");
 }
@@ -263,10 +264,11 @@ async fn sign_raw_bytes() {
     blake2b_for_verify.update(&cid);
 
     let verifying_key =
-        VerifyingKey::from_encoded_point(&addr.public_key.to_encoded_point(true)).unwrap();
+        VerifyingKey::from_sec1_point(&addr.public_key.to_sec1_point(true)).unwrap();
 
     // Test that we can perform signature verification (result may vary based on hardware setup)
-    let verification_result = verifying_key.verify_digest(blake2b_for_verify, &signature.sig);
+    let verification_result =
+        verifying_key.verify_prehash(&blake2b_for_verify.finalize(), &signature.sig);
     println!("Signature verification result: {:?}", verification_result);
     assert!(verification_result.is_ok(), "Signature verification failed");
 }
@@ -304,13 +306,13 @@ async fn sign_personal_msg() {
 
     // Create verifying key from the public key
     let verifying_key =
-        VerifyingKey::from_encoded_point(&addr.public_key.to_encoded_point(true)).unwrap();
+        VerifyingKey::from_sec1_point(&addr.public_key.to_sec1_point(true)).unwrap();
 
     // Verify the signature using the same pre-hash Blake2b-256 (avoiding double SHA-256)
     let mut blake2b_for_verify = Blake2b256::new();
     blake2b_for_verify.update(&message_with_prefix);
     let reconstructed_verification =
-        verifying_key.verify_digest(blake2b_for_verify, &reconstructed_signature);
+        verifying_key.verify_prehash(&blake2b_for_verify.finalize(), &reconstructed_signature);
     println!(
         "Signature verification result: {:?}",
         reconstructed_verification
@@ -355,13 +357,13 @@ async fn sign_personal_msg_long_message() {
 
     // Create verifying key from the public key
     let verifying_key =
-        VerifyingKey::from_encoded_point(&addr.public_key.to_encoded_point(true)).unwrap();
+        VerifyingKey::from_sec1_point(&addr.public_key.to_sec1_point(true)).unwrap();
 
     // Verify the signature using the same pre-hash Blake2b-256 (avoiding double SHA-256)
     let mut blake2b_for_verify = Blake2b256::new();
     blake2b_for_verify.update(&message_with_prefix);
     let reconstructed_verification =
-        verifying_key.verify_digest(blake2b_for_verify, &reconstructed_signature);
+        verifying_key.verify_prehash(&blake2b_for_verify.finalize(), &reconstructed_signature);
     println!(
         "Signature verification result: {:?}",
         reconstructed_verification
